@@ -174,13 +174,23 @@ Proceed directly to Step 1 (analysis).
 
 ---
 
-## Sensitive Data Check
+## Security Considerations for New Logs
 
-### Potential Issues Found
-[List any logs that might leak sensitive data, or "None found"]
+**Note:** This section covers ONLY the NEW SEC-MON-REQ-1 logs being added, not existing operational/debug logs.
+
+### Potential Issues in New Logs
+[List any NEW security logs being added that might leak sensitive data, or "None found"]
+
+**Example issues to flag:**
+- Using raw error messages in authentication failures (instead of static reason strings)
+- Logging full tokens or credentials in NEW security logs
 
 ### Safe Patterns Verified
-[List examples of proper redaction found, or "N/A - no sensitive operations logged yet"]
+[List examples of proper handling in NEW logs, or "N/A - no sensitive operations logged yet"]
+
+**Do NOT include:**
+- Issues with existing debug/operational logs (out of scope)
+- General security recommendations unrelated to SEC-MON-REQ-1
 
 ---
 
@@ -216,8 +226,9 @@ Use this checklist to track implementation progress:
 - [ ] **Startup/Shutdown** - Log configuration and graceful shutdown
   - [ ] [Specific location]
 
-- [ ] **Sensitive Data Check** - Verify no secrets in logs
-  - [ ] [Review specific areas]
+- [ ] **Sensitive Data Check** - Verify NEW SEC-MON-REQ-1 logs don't leak sensitive data
+  - [ ] Use static reason strings in authentication failures (not raw errors)
+  - [ ] Don't log tokens/credentials in NEW security logs
 
 ---
 
@@ -256,11 +267,7 @@ Use this checklist to track implementation progress:
    grep -rn "role\|permission\|grant\|revoke" --include="*.go" --include="*.py" "$PROJECT_ROOT" | wc -l
    ```
    
-   **EOI #6/#7 (Login/Invalid login):** **Use Step 8 authentication detection** (see "Analyzing Existing Logging Implementations" section):
-   ```bash
-   find "$PROJECT_ROOT" -type d -name "*authn*" -o -name "*auth*"
-   grep -rn "Authenticate\|Verify.*Token\|Deny\|401\|403" "$PROJECT_ROOT" | head -10
-   ```
+   **EOI #6/#7 (Login/Invalid login):** **Use Step 8 authentication detection** (see "Analyzing Existing Logging Implementations" section below)
    
    **EOI #8 (Authorization failures):** If excluding, verify no permission checks:
    ```bash
@@ -368,9 +375,11 @@ Use this checklist to track implementation progress:
      - Identify the logging level conventions (Info vs Debug, Warn vs Error)
    - **Generate logging code that matches existing patterns:**
      - Use the service's framework (identified in the report)
-     - Include all fields the service normally logs (for consistency)
-     - Add the required security logging fields (action, resource_type, resource_id, outcome, principal)
+     - Include fields the service ALREADY logs consistently everywhere (identified in Step 1 analysis - e.g., trace_id, version, environment)
+     - Add ONLY the required SEC-MON-REQ-1 fields: action, resource_type, resource_id, outcome, principal
      - Follow the service's field naming conventions (camelCase vs snake_case)
+     - **CRITICAL:** Do NOT add extra operational/contextual fields (count, duration, retention_days, etc.)
+     - **Focus:** Compliance logging, not observability metrics - stick to the 5 required fields only
    - **Security-safe error logging (CRITICAL for authentication/authorization):**
      - **AVOID** including raw error messages in authentication or authorization logs: `"error": err.Error()` or `"reason": err.Error()`
      - **Why:** Raw errors can leak sensitive internals:
@@ -391,9 +400,7 @@ Use this checklist to track implementation progress:
        log.Warnw("Authentication failed", "reason", "invalid_token")
        ```
    - **Identify if the log covers multiple EOI categories:**
-     - Authorization failures during CRUD → EOI-8 + EOI-1 or EOI-2
-     - Failed admin operations → EOI-3 + EOI-11
-     - Automated privileged operations → EOI-3 + EOI-1 or EOI-2
+     - See "Understanding Multi-Category Coverage" section for common scenarios (auth failures during CRUD, failed admin operations, etc.)
      - If multiple categories apply, this log counts as compliant for ALL of them
    - **IMPORTANT: Always include a comment** referencing the EOI category(ies):
      - Single category: `// DELETE operation - SEC-MON-REQ-1 compliance (EOI-1 pii_manipulation)`
@@ -774,12 +781,7 @@ A single log statement can satisfy multiple EOI categories simultaneously. This 
 
 **When analyzing compliance:** If a log covers multiple categories, count it as compliant for ALL applicable categories. Don't create redundant logs when one statement satisfies multiple requirements.
 
-**Field Requirements:**
-
-All security logs use the same core required fields (see "General Logging Standards" section below):
-- `action`, `resource_type`, `resource_id`, `outcome`, `principal` (where applicable)
-
-Each EOI category below describes **what operations to log**, not which fields to use. The field requirements are consistent across all categories.
+**Note:** All EOI categories use the same required fields - see "General Logging Standards" section for complete field requirements. Each category below describes **what operations to log**.
 
 #### 1. CRUD Operations on Sensitive Data (`pii_manipulation`)
 **Applies when:** Service manages customer-specific domain objects (scoped to org_id or workspace)
@@ -851,30 +853,13 @@ Each EOI category below describes **what operations to log**, not which fields t
 - Document evidence: "Searched for authn code, none found"
 
 **What to log (if applicable):**
-- Authentication failure event
-- Authentication method that failed
-- Reason for failure (invalid token, malformed header, expired credentials, etc.)
+- Authentication failure event  
+- Authentication method that failed (see Step 8 for common patterns: x-rh-identity, OIDC, PSK, mTLS, etc.)
+- Reason for failure (use static reason strings - see "Security-safe error logging" in Step 2)
 - Endpoint being accessed
 - **Note:** Cannot log principal (org_id, user_id) when authentication fails (identity not verified)
 
-**Common failure scenarios:**
-- Malformed or missing x-rh-identity header
-- Invalid OIDC/JWT tokens
-- Expired tokens
-- PSK validation failures
-- Client certificate validation failures
-
-**Example:**
-```go
-// Authentication failure - SEC-MON-REQ-1 compliance (EOI-7 invalid_login)
-log.Warnw("msg", "Authentication failed",
-    "event", "authentication_failure",
-    "auth_method", "x-rh-identity",
-    "outcome", "failure",
-    "reason", err.Error(),
-    "endpoint", r.URL.Path,
-)
-```
+**See Step 8** for example logging code and authentication patterns to detect.
 
 **Conservative default:** If uncertain, include EOI #7. Missing authentication failure logs creates blind spots for detecting attacks.
 
@@ -1094,33 +1079,14 @@ log.WithFields(log.Fields{
 db.Delete(&webhook)
 ```
 
-### Step 5: Check for Sensitive Data Leakage
+### Step 5: Ensure NEW Logs Don't Leak Sensitive Data
 
-**Search for potential issues:**
-```bash
-# Look for logs that might contain secrets
-grep -rn "password\|token\|secret\|credential\|api_key" "$PROJECT_ROOT" | grep -i log
+**IMPORTANT:** This step is ONLY about checking the NEW SEC-MON-REQ-1 logs you will be adding during implementation. Do NOT scan for or recommend changes to existing debug/operational logs.
 
-# Check if sensitive fields are being logged
-grep -rn "\.Password\|\.Token\|\.Secret" "$PROJECT_ROOT" | grep -i log
-```
-
-**What to look for:**
-- Logging entire request/response objects (might contain tokens in headers)
-- Logging user credentials or API keys
-- Logging sensitive PII beyond what's necessary (SSN, credit cards, etc.)
-
-**Safe patterns:**
-```go
-// Redact sensitive fields
-log.WithFields(log.Fields{
-    "user_id": userID,
-    "action": "UPDATE",
-    "resource_type": "credentials",
-    "resource_id": credID,  // ✅ ID is fine
-    // ❌ Never log: "token": token
-}).Info("Credentials updated")
-```
+**When adding new security logs, follow the "Security-safe error logging" guidance in Step 2 Implementation** (see above). Key points:
+- Use static reason strings in auth/authz failures (not `err.Error()`)
+- Never log tokens, passwords, or credentials (only IDs)
+- Don't log entire request/response objects with sensitive headers
 
 ### Step 6: Identify Logging Patterns and Helpers
 
@@ -1330,9 +1296,11 @@ See the "Understanding Multi-Category Coverage" section under "Events of Interes
 
 ### 5. Prioritize Recommendations
 Assign priorities:
-- **Priority 1 (Critical)**: Authorization failures, sensitive data operations without logging
-- **Priority 2 (Important)**: Admin actions, system object manipulation
-- **Priority 3 (Nice to have)**: Enhanced logging for read operations, additional context fields
+- **Priority 1 (Critical)**: Authorization failures, CRUD operations on customer-scoped data without logging
+- **Priority 2 (Important)**: Admin actions, system object manipulation, scheduled jobs
+- **Priority 3 (Nice to have)**: Less critical CRUD operations (e.g., drawer notification updates), graceful shutdown logging
+
+**IMPORTANT:** Priority 3 should ONLY include SEC-MON-REQ-1 security event logs that are lower priority. Do NOT include general security improvements like "redact existing debug logs" - those are out of scope.
 
 ### 6. Generate Report
 Write all findings to `security-logging-guidelines-report.md` following the template structure provided in the workflow section above.
@@ -1400,10 +1368,6 @@ When a single log satisfies multiple EOI categories (see "Understanding Multi-Ca
 - Python: `# Failed admin operation - SEC-MON-REQ-1 compliance (EOI-3 admin_action, EOI-11 warnings_or_errors)`
 - Java (multi-line): `/* Cronjob data cleanup - SEC-MON-REQ-1 compliance (EOI-3 admin_action, EOI-2 system_object_manipulation) */`
 
-4. **Authentication failures on sensitive endpoints**
-   - Covers: EOI-7 (invalid_login) + relevant operation category
-   - Example: Invalid credentials when accessing admin API
-
 **Benefits:**
 - Code reviewers understand the compliance requirement
 - Prevents accidental removal during refactoring
@@ -1420,6 +1384,8 @@ When a single log satisfies multiple EOI categories (see "Understanding Multi-Ca
 
 2. **Include common fields** the service already uses (identified in your Step 1 analysis):
    - Example: If all logs include `trace_id`, `version`, `environment`, add those too
+   - **ONLY** include fields the service uses consistently across all/most logs
+   - **Do NOT** add extra operational fields (count, duration, retention_days, etc.)
 
 3. **Add EOI comment** above the log statement:
    - Single category: `// DELETE operation - SEC-MON-REQ-1 compliance (EOI-1 pii_manipulation)`
@@ -1461,7 +1427,13 @@ logger.[level]("[message]", {
 - Don't suggest logging every single operation - focus only on Events of Interest
 - Don't ignore the service's existing logging patterns, helpers, or middleware - maintain consistency with what's already there
 - Don't create inconsistent logs - if the service always includes version/trace_id/etc., your new logs should too
+- Don't add extra operational/contextual fields (count, duration, retention_days, etc.) - stick to the 5 required fields + common fields only
+- Don't confuse compliance logging with observability metrics - this skill is about security audit trails, not operational monitoring
 - Don't provide generic advice - be specific to this service's code with file paths and line numbers
+- **Don't recommend changes to existing debug/operational logs** - SEC-MON-REQ-1 is about ADDING security event logs, not modifying existing logs
+- **Don't suggest redacting existing logs** - Only check that NEW SEC-MON-REQ-1 logs you're adding don't leak sensitive data
+- **Don't expand scope beyond SEC-MON-REQ-1 requirements** - Focus ONLY on: authentication failures, authorization denials, CRUD operations, admin actions, startup/shutdown, and errors in security operations
+- **Don't treat general security best practices as compliance requirements** - Redacting existing debug logs is a good practice but NOT a SEC-MON-REQ-1 requirement
 
 ## Starting the Conversation
 
