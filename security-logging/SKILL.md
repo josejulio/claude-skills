@@ -116,7 +116,7 @@ Proceed directly to Step 1 (analysis).
 
 [For each applicable category:]
 
-#### [#N] [Category Name] (`eoi_code`)
+#### [EOI-N] [Category Name] (`eoi_code`)
 **Why it applies:** [Explanation based on service functionality]
 **Key operations:** [List specific operations that need logging]
 
@@ -125,7 +125,7 @@ Proceed directly to Step 1 (analysis).
 [For each excluded category, provide evidence from grep searches to justify exclusion]
 
 **Example format:**
-- **EOI #6 (User Login) / EOI #7 (Invalid Login)**
+- **EOI-6 (User Login) / EOI-7 (Invalid Login)**
   - **Evidence:** Searched for authn/ directories, Authenticate functions, Deny returns - none found
   - **Commands used:** `find . -name "*authn*"`, `grep -rn "Authenticate\|Verify.*Token"`
   - **Reason:** No authentication code in service; authentication handled by upstream gateway
@@ -150,11 +150,11 @@ Proceed directly to Step 1 (analysis).
 - **Authorization middleware** in `auth/middleware.go:45`
   - Has all required fields
   - Properly logs permission denials with required_permission
-  - **Covers EOI:** #8 authorization_failure
+  - **Covers EOI:** EOI-8 authorization_failure
   
 - **Authorization failure on webhook DELETE** in `webhooks/handler.go:67`
   - Logs both the auth denial AND the attempted CRUD operation
-  - **Covers EOI:** #8 authorization_failure, #1 pii_manipulation ✨ (multi-category!)
+  - **Covers EOI:** EOI-8 authorization_failure, EOI-1 pii_manipulation ✨ (multi-category!)
 
 ### ⚠️ Needs Adjustment
 
@@ -251,30 +251,30 @@ Use this checklist to track implementation progress:
    
    For each excluded EOI category, run searches to confirm the exclusion is correct:
    
-   **EOI #1/#2 (Data manipulation):** If excluding, verify no CRUD operations exist:
+   **EOI-1/EOI-2 (Data manipulation):** If excluding, verify no CRUD operations exist:
    ```bash
    grep -rn "Create\|Update\|Delete\|Insert" --include="*.go" --include="*.py" "$PROJECT_ROOT" | wc -l
    ```
    
-   **EOI #3 (Admin actions):** If excluding, verify no admin APIs or cronjobs:
+   **EOI-3 (Admin actions):** If excluding, verify no admin APIs or cronjobs:
    ```bash
    find "$PROJECT_ROOT" -type d -name "*admin*" -o -name "*cron*" -o -name "*job*"
    grep -rn "/admin\|/internal" "$PROJECT_ROOT" | head -5
    ```
    
-   **EOI #4 (Access manipulation):** If excluding, verify no RBAC/permission code:
+   **EOI-4 (Access manipulation):** If excluding, verify no RBAC/permission code:
    ```bash
    grep -rn "role\|permission\|grant\|revoke" --include="*.go" --include="*.py" "$PROJECT_ROOT" | wc -l
    ```
    
-   **EOI #6/#7 (Login/Invalid login):** **Use Step 8 authentication detection** (see "Analyzing Existing Logging Implementations" section below)
+   **EOI-6/EOI-7 (Login/Invalid login):** **Use Step 8 authentication detection** (see "Analyzing Existing Logging Implementations" section below)
    
-   **EOI #8 (Authorization failures):** If excluding, verify no permission checks:
+   **EOI-8 (Authorization failures):** If excluding, verify no permission checks:
    ```bash
    grep -rn "authz\|authorize\|permission.*check\|rbac" --include="*.go" --include="*.py" "$PROJECT_ROOT" | wc -l
    ```
    
-   **EOI #11 (Warnings/Errors):** Almost never exclude - errors exist in all services
+   **EOI-11 (Warnings/Errors):** Almost never exclude - errors exist in all services
    
    **Documentation requirement:**
    
@@ -282,7 +282,7 @@ Use this checklist to track implementation progress:
    ```markdown
    ### Categories that Do NOT Apply
    
-   - **EOI #6 (User Login) / EOI #7 (Invalid Login)**
+   - **EOI-6 (User Login) / EOI-7 (Invalid Login)**
      - **Evidence:** Searched for authn/ directories, Authenticate functions, Deny returns - none found
      - **Commands used:** `find . -name "*authn*"`, `grep -rn "Authenticate"`
      - **Reason:** No authentication code in service; authentication handled by upstream gateway
@@ -770,13 +770,13 @@ If you identified 10 total operations that need logging, and 2 are compliant, th
 A single log statement can satisfy multiple EOI categories simultaneously. This is more efficient than creating separate logs and provides complete context in one place.
 
 **Common multi-category scenarios:**
-- **Authorization failures during CRUD operations** → covers #8 (authorization_failure) + #1 or #2 (data manipulation)
+- **Authorization failures during CRUD operations** → covers EOI-8 (authorization_failure) + EOI-1 or EOI-2 (data manipulation)
   - Example: User denied permission to delete a webhook
-- **Failed admin/privileged operations** → covers #3 (admin_action) + #11 (warnings_or_errors)
+- **Failed admin/privileged operations** → covers EOI-3 (admin_action) + EOI-11 (warnings_or_errors)
   - Example: Admin bulk delete operation that throws an exception
-- **Automated privileged operations** → covers #3 (admin_action) + #1 or #2 (data manipulation)
+- **Automated privileged operations** → covers EOI-3 (admin_action) + EOI-1 or EOI-2 (data manipulation)
   - Example: Cronjob that modifies customer data or system config
-- **Authentication failures on sensitive endpoints** → covers #7 (invalid_login) + relevant operation category
+- **Authentication failures on sensitive endpoints** → covers EOI-7 (invalid_login) + relevant operation category
   - Example: Invalid credentials when accessing admin API
 
 **When analyzing compliance:** If a log covers multiple categories, count it as compliant for ALL applicable categories. Don't create redundant logs when one statement satisfies multiple requirements.
@@ -844,7 +844,7 @@ A single log statement can satisfy multiple EOI categories simultaneously. This 
 **How to determine:** Use Step 8 authentication detection
 
 **If authentication code IS found:**
-- EOI #7 applies - **MUST** log authentication failures
+- EOI-7 applies - **MUST** log authentication failures
 - Search for failure paths: `Deny`, `Unauthorized`, `401`, `403` returns
 - **Critical:** Ensure failures are logged BEFORE returning error (not just returned silently)
 
@@ -861,7 +861,7 @@ A single log statement can satisfy multiple EOI categories simultaneously. This 
 
 **See Step 8** for example logging code and authentication patterns to detect.
 
-**Conservative default:** If uncertain, include EOI #7. Missing authentication failure logs creates blind spots for detecting attacks.
+**Conservative default:** If uncertain, include EOI-7. Missing authentication failure logs creates blind spots for detecting attacks.
 
 #### 8. Authorization Failures (`authorization_failure`)
 **Applies to:** All services that enforce authorization
@@ -1166,7 +1166,7 @@ When presenting findings to the developer, structure them clearly:
 
 ### Step 8: Detect Authentication Code
 
-**Purpose:** Determine if the service performs authentication to properly assess EOI #6 (User Login) and EOI #7 (Invalid Login) applicability.
+**Purpose:** Determine if the service performs authentication to properly assess EOI-6 (User Login) and EOI-7 (Invalid Login) applicability.
 
 **IMPORTANT:** Never assume a service doesn't do authentication based on its name or type. Always search the codebase for authentication code.
 
@@ -1201,15 +1201,15 @@ grep -rn "password\|token\|credential.*valid\|identity.*header\|bearer.*token" \
 - Credential validation logic (password checks, token verification, identity header parsing)
 
 **THEN:**
-- ✅ **EOI #6 (User Login) IS APPLICABLE**
-- ✅ **EOI #7 (Invalid Login) IS APPLICABLE**
+- ✅ **EOI-6 (User Login) IS APPLICABLE**
+- ✅ **EOI-7 (Invalid Login) IS APPLICABLE**
 - Document in report: "Authentication code detected in [paths/files]"
 - Search for authentication failure logging in those files
 - Flag authentication failures that return errors WITHOUT logging
 
 **ELSE (no authentication code found):**
 - Document search commands used: "Searched for authn/, Authenticate functions, Deny returns - none found"
-- Only then mark EOI #6/#7 as "Not Applicable"
+- Only then mark EOI-6/EOI-7 as "Not Applicable"
 - Include evidence in report's "Categories that Do NOT Apply" section
 
 **Common authentication patterns to recognize:**
@@ -1241,7 +1241,7 @@ grep -rn "password\|token\|credential.*valid\|identity.*header\|bearer.*token" \
 
 **What to log when authentication code IS found:**
 
-Authentication failures MUST be logged for EOI #7 compliance:
+Authentication failures MUST be logged for EOI-7 compliance:
 ```go
 // Example: Authentication failure logging
 log.Warnw("msg", "Authentication failed",
@@ -1253,7 +1253,7 @@ log.Warnw("msg", "Authentication failed",
 )
 ```
 
-**Conservative default:** If uncertain whether code performs authentication, **include EOI #6/#7** and flag for manual review. False positive (unnecessary logging) is better than false negative (missing security audit trail).
+**Conservative default:** If uncertain whether code performs authentication, **include EOI-6/EOI-7** and flag for manual review. False positive (unnecessary logging) is better than false negative (missing security audit trail).
 
 ## How the Analysis Works (For Report Generation)
 
@@ -1291,7 +1291,7 @@ Organize findings into:
 See the "Understanding Multi-Category Coverage" section under "Events of Interest (EOI) Categories" for full details. Key points:
 - A single log can satisfy multiple EOI categories simultaneously
 - Mark operations as compliant for ALL applicable categories they cover
-- Example: Authorization failure during webhook DELETE covers both #8 (authorization_failure) AND #1 (pii_manipulation)
+- Example: Authorization failure during webhook DELETE covers both EOI-8 (authorization_failure) AND EOI-1 (pii_manipulation)
 - Don't recommend redundant logs when one statement satisfies multiple requirements
 
 ### 5. Prioritize Recommendations
@@ -1315,7 +1315,7 @@ Write all findings to `security-logging-guidelines-report.md` following the temp
    - Find: Webhooks CRUD API, admin endpoints, RBAC authorization
    - Analyze: Some logging exists but incomplete
 3. 📝 Generate report with:
-   - Applicable EOI: #1 (pii_manipulation), #3 (admin_action), #8 (authorization_failure), #5 (process_status), #11 (warnings_or_errors)
+   - Applicable EOI: EOI-1 (pii_manipulation), EOI-3 (admin_action), EOI-8 (authorization_failure), EOI-5 (process_status), EOI-11 (warnings_or_errors)
    - Compliant: Authorization middleware logs denials
    - Needs adjustment: Webhook CRUD has logs but missing outcome field
    - Missing: Admin endpoint logging, startup config logging

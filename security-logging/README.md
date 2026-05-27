@@ -180,7 +180,7 @@ Choose "Re-analyze and compare" when prompted. Claude will:
 8. **Authorization Failures** (`authorization_failure`) - Permission denials, access control
 9. **Warnings and Errors** (`warnings_or_errors`) - Exceptions in security-relevant operations
 
-Categories #9 (Tampering with Audit Trails) and #10 (Network Connection Initiation) are marked as non-applicable to HCC/Fabric services.
+Categories EOI-9 (Tampering with Audit Trails) and EOI-10 (Network Connection Initiation) are marked as non-applicable to HCC/Fabric services.
 
 ### Supported Languages & Frameworks
 
@@ -273,11 +273,11 @@ REST API service managing webhooks, integrations, and notification templates
 
 ## Applicable EOI Categories
 
-#### #1 CRUD Operations on Sensitive Data (`pii_manipulation`)
+#### EOI-1 CRUD Operations on Sensitive Data (`pii_manipulation`)
 **Why it applies:** Service manages webhooks, integrations (customer-scoped)
 **Key operations:** Create/Update/Delete webhooks, integrations, preferences
 
-#### #8 Authorization Failures (`authorization_failure`)
+#### EOI-8 Authorization Failures (`authorization_failure`)
 **Why it applies:** Uses RBAC for permission checks
 **Key operations:** All permission denials on protected endpoints
 
@@ -299,7 +299,7 @@ REST API service managing webhooks, integrations, and notification templates
 
 ### ❌ Missing Entirely
 - **Admin API calls** in `admin/controller.go:200`
-  - **EOI Category:** #3 Administrative Actions
+  - **EOI Category:** EOI-3 Administrative Actions
   - **Priority:** Critical
 
 ---
